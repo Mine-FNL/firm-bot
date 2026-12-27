@@ -95,12 +95,17 @@ firm-bot container reaches the `ollama` service and auto-pulls
 model: `FIRM_BOT_LLM_MODEL=qwen2.5-coder:14b docker compose up -d`. `./data` is
 bind-mounted, so a firm seeded on the host is served in the container.
 
-**Known issue:** the `ollama` healthcheck in `docker-compose.yml`
-(`curl -fsS http://127.0.0.1:11434/api/tags`) currently reports the container
-unhealthy in CI — `dependency failed to start: container firm-bot-ollama is
-unhealthy` — which aborts `docker compose up` before firm-bot starts. Until
-that healthcheck is fixed, the reliable path is Ollama plus `firm-bot serve`
-on the host.
+The `ollama` service healthcheck runs `ollama list`, not `curl`: the
+`ollama/ollama` image installs only `ca-certificates`, `libvulkan1` and
+`libopenblas0`, so a curl-based probe exits 127 on every attempt and
+`docker compose up` aborts with `dependency failed to start: container
+firm-bot-ollama is unhealthy`. `firm-bot` starts once Ollama reports healthy.
+
+`firm-bot demo init` does not work inside the container: the image copies only
+`firm_bot/` and `eval/`, while `demo init` reads `examples/sample_data` from
+the repo checkout. Run `firm-bot demo init` on the host first, then
+`docker compose up -d` — `./data` is bind-mounted, so the container serves the
+firm you seeded.
 
 <p align="center">
   <img src="docs/assets/marketing/hero.png" alt="firm-bot — local-first RAG for professional services" width="800">
@@ -551,6 +556,14 @@ on Python 3.13. It has no Homebrew, so `tesseract` / `poppler` are absent and
 the 77 OCR tests in `tests/test_pdf_pipeline.py` skip — a runner with poppler
 installed will report higher. Artifact uploads are best-effort there because
 the runner cannot reach the Actions artifact service.
+
+A second workflow, `.github/workflows/docker-smoke.yml`, runs the compose
+smoke leg on GitHub-hosted `ubuntu-latest`: `docker compose up -d` (firm-bot +
+Ollama), then `GET /healthz` and `GET /v1/firms`. It probes for a working
+`docker compose` plugin and a healthy daemon first, and skips the leg with an
+explicit notice when either is missing. Despite the job name, it does not run
+`firm-bot demo init` — the image does not ship `examples/sample_data`, so the
+stack starts with an empty data dir.
 
 Pushing a `v*` tag builds the distributions and creates a GitHub Release. The
 PyPI publish job is wired for [Trusted Publishing](https://docs.pypi.org/trusted-publishers/)

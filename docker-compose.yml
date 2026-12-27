@@ -21,7 +21,13 @@ services:
     ports:
       - "11434:11434"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:11434/api/tags"]
+      # The ollama image installs only ca-certificates, libvulkan1 and
+      # libopenblas0 — there is no curl, so a curl-based probe exits 127 on
+      # every attempt and compose aborts with
+      # "dependency failed to start: container firm-bot-ollama is unhealthy".
+      # `ollama list` uses the image's own binary and fails only while the
+      # server is not accepting connections yet.
+      test: ["CMD", "ollama", "list"]
       interval: 10s
       timeout: 3s
       retries: 12

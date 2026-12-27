@@ -131,16 +131,22 @@ class APIKeyAuthMiddleware:
             ],
             Awaitable[None],
         ],
-        valid_keys: list[str],
+        valid_keys: list[str] | None = None,
         enabled: bool = True,
+        key_provider: Callable[[], tuple[bool, list[str]]] | None = None,
     ) -> None:
         self.app = app
         self.enabled = enabled
+        # When ``key_provider`` is given it wins over the static
+        # ``enabled`` / ``valid_keys`` pair and is consulted on every
+        # request, so config and env changes (and a key bootstrapped at
+        # startup) take effect without a restart.
+        self._key_provider = key_provider
         # Always store the hashed form so the comparison below uses a
         # fixed-length token. This doesn't make a hash stronger — but
         # it does stop log lines from leaking key lengths when we
         # eventually log which key was used.
-        self._key_hashes: set[str] = {hash_key(k) for k in valid_keys}
+        self._key_hashes: set[str] = {hash_key(k) for k in (valid_keys or [])}
 
     async def __call__(
         self,
@@ -148,7 +154,13 @@ class APIKeyAuthMiddleware:
         receive: Callable[[], Awaitable[dict[str, Any]]],
         send: Callable[[dict[str, Any]], Awaitable[None]],
     ) -> None:
-        if not self.enabled or scope.get("type") != "http":
+        enabled = self.enabled
+        key_hashes = self._key_hashes
+        if self._key_provider is not None:
+            enabled, keys = self._key_provider()
+            key_hashes = {hash_key(k) for k in keys}
+
+        if not enabled or scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
 
@@ -162,7 +174,7 @@ class APIKeyAuthMiddleware:
             await self._reject(send, status=401, reason="missing api key")
             return
 
-        if hash_key(presented) not in self._key_hashes:
+        if hash_key(presented) not in key_hashes:
             # Don't include the key in the log line — just note the failure.
             log.warning("api key rejected for %s", path)
             await self._reject(send, status=403, reason="invalid api key")

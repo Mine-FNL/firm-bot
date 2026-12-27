@@ -1,8 +1,8 @@
 site_name: firm-bot
 site_description: Multi-tenant local-first chatbot builder for professional services firms.
-site_url: https://github.com/firm-bot/firm-bot
-repo_url: https://github.com/firm-bot/firm-bot
-repo_name: firm-bot/firm-bot
+site_url: https://mine-fnl.github.io/firm-bot/
+repo_url: https://github.com/Mine-FNL/firm-bot
+repo_name: Mine-FNL/firm-bot
 edit_uri: edit/main/docs/
 
 theme:

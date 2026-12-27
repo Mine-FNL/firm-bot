@@ -18,7 +18,6 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.14",
     "Topic :: Office/Business",
     "Topic :: Text Processing :: Markup",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
@@ -68,10 +67,10 @@ observability = [
 firm-bot = "firm_bot.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/firm-bot/firm-bot"
-Documentation = "https://github.com/firm-bot/firm-bot/blob/main/README.md"
-Issues = "https://github.com/firm-bot/firm-bot/issues"
-Changelog = "https://github.com/firm-bot/firm-bot/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/Mine-FNL/firm-bot"
+Documentation = "https://github.com/Mine-FNL/firm-bot/blob/main/README.md"
+Issues = "https://github.com/Mine-FNL/firm-bot/issues"
+Changelog = "https://github.com/Mine-FNL/firm-bot/blob/main/CHANGELOG.md"
 
 [build-system]
 requires = ["setuptools>=68"]

@@ -102,7 +102,7 @@ own container. Queries fail until that env var is honoured — see
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Mine-FNL/firm-bot/ci.yml?branch=main&label=CI&logo=github)](https://github.com/Mine-FNL/firm-bot/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Mine-FNL/firm-bot?include_prereleases&sort=semver)](https://github.com/Mine-FNL/firm-bot/releases)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
+[![Python 3.11–3.13](https://img.shields.io/badge/python-3.11%E2%80%933.13-blue)](https://www.python.org/)
 [![Ollama](https://img.shields.io/badge/llm-Ollama-black)](https://ollama.com)
 [![Chroma](https://img.shields.io/badge/vectors-Chroma-orange)](https://trychroma.com)
 [![Ruff](https://img.shields.io/badge/lint-ruff-orange)](https://github.com/astral-sh/ruff)
@@ -490,9 +490,15 @@ only), `test`, `test-cov`, `test-load`, `lint`, `fix`, `typecheck`, `docs`,
 ## CI and releases
 
 CI (`.github/workflows/ci.yml`) runs on a self-hosted macOS ARM64 runner
-(`agent3-mbp-firmbot-ci`) across every Python 3.11–3.14 interpreter present on
+(`agent3-mbp-firmbot-ci`) across the Python 3.11–3.14 interpreters present on
 it: ruff check + format check, `mypy` strict, pytest with coverage, and an
 sdist + wheel build checked with `twine`.
+
+**Python 3.14 does not install yet.** `tokenizers` (via
+`sentence-transformers`) ships no 3.14 wheel and its Rust build rejects
+interpreters newer than PyO3's supported 3.13, so `pip install firm-bot` fails
+on 3.14. The 3.14 leg runs as a non-blocking job so the breakage stays visible
+without failing the run; the supported range is **3.11–3.13**.
 
 The last run on that runner reported **82% coverage with 375 tests passing**
 on Python 3.13. It has no Homebrew, so `tesseract` / `poppler` are absent and

@@ -107,6 +107,7 @@ own container. Queries fail until that env var is honoured — see
 [![Chroma](https://img.shields.io/badge/vectors-Chroma-orange)](https://trychroma.com)
 [![Ruff](https://img.shields.io/badge/lint-ruff-orange)](https://github.com/astral-sh/ruff)
 [![mypy strict](https://img.shields.io/badge/types-mypy--strict-blue)](https://mypy.readthedocs.io)
+[![Coverage 82%](https://img.shields.io/badge/coverage-82%25-brightgreen)](https://github.com/Mine-FNL/firm-bot/actions/workflows/ci.yml)
 [![Stars](https://img.shields.io/github/stars/Mine-FNL/firm-bot?style=social)](https://github.com/Mine-FNL/firm-bot/stargazers)
 
 ---
@@ -492,6 +493,12 @@ CI (`.github/workflows/ci.yml`) runs on a self-hosted macOS ARM64 runner
 (`agent3-mbp-firmbot-ci`) across every Python 3.11–3.14 interpreter present on
 it: ruff check + format check, `mypy` strict, pytest with coverage, and an
 sdist + wheel build checked with `twine`.
+
+The last run on that runner reported **82% coverage with 375 tests passing**
+on Python 3.13. It has no Homebrew, so `tesseract` / `poppler` are absent and
+the 77 OCR tests in `tests/test_pdf_pipeline.py` skip — a runner with poppler
+installed will report higher. Artifact uploads are best-effort there because
+the runner cannot reach the Actions artifact service.
 
 Pushing a `v*` tag builds the distributions and creates a GitHub Release. The
 PyPI publish job is wired for [Trusted Publishing](https://docs.pypi.org/trusted-publishers/)

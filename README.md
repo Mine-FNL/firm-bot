@@ -85,21 +85,22 @@ firm-bot serve --port 7860
 
 ```bash
 git clone https://github.com/Mine-FNL/firm-bot && cd firm-bot
-docker compose up -d    # firm-bot + Ollama; auto-pulls qwen2.5-coder:1.5b-instruct
+docker compose up -d    # firm-bot + Ollama
 # open http://localhost:7860
 ```
 
 The app reads `FIRM_BOT_OLLAMA_HOST` from the compose environment, so the
-container reaches the `ollama` service, and it auto-pulls
+firm-bot container reaches the `ollama` service and auto-pulls
 `qwen2.5-coder:1.5b-instruct` (~1 GB) on first boot. For the larger answer
-model: `FIRM_BOT_LLM_MODEL=qwen2.5-coder:14b docker compose up -d`.
+model: `FIRM_BOT_LLM_MODEL=qwen2.5-coder:14b docker compose up -d`. `./data` is
+bind-mounted, so a firm seeded on the host is served in the container.
 
-`./data` is bind-mounted, so a firm seeded on the host is served in the
-container:
-
-```bash
-pip install -e . && firm-bot demo init   # writes ./data/firms/demo
-```
+**Known issue:** the `ollama` healthcheck in `docker-compose.yml`
+(`curl -fsS http://127.0.0.1:11434/api/tags`) currently reports the container
+unhealthy in CI — `dependency failed to start: container firm-bot-ollama is
+unhealthy` — which aborts `docker compose up` before firm-bot starts. Until
+that healthcheck is fixed, the reliable path is Ollama plus `firm-bot serve`
+on the host.
 
 <p align="center">
   <img src="docs/assets/marketing/hero.png" alt="firm-bot — local-first RAG for professional services" width="800">
@@ -294,7 +295,7 @@ Per-firm config (`firm-bot firm config`) lives in
 `reranker_model` and `embedding_backend` are `config.yaml`-only — there is no
 env override for them.
 
-Three things worth knowing:
+Four things worth knowing:
 
 - Settings the middleware captures at startup — rate limit, body cap, CORS —
   need a restart to change. The API-key gate is resolved on every request, so

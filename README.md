@@ -24,7 +24,7 @@ claim it can't ground. Runs on your own hardware with Ollama. MIT licensed.
 
 ## What you get
 
-| | |
+| Capability | What it means |
 |---|---|
 | **Citations are mandatory** | Every factual claim must carry a `[file:page]` marker. A second local model audits the answer and surfaces uncited or contradicted claims as ⚠️ warnings. |
 | **Nothing leaves the box** | Ollama for the LLM, local embeddings, embedded Chroma. No cloud call in the query path. |
@@ -34,15 +34,17 @@ claim it can't ground. Runs on your own hardware with Ollama. MIT licensed.
 ## Quickstart
 
 ```bash
-# 1. Install from the GitHub release wheel (firm-bot is not on PyPI yet)
-pip install https://github.com/Mine-FNL/firm-bot/releases/download/v0.1.1/firm_bot-0.1.0-py3-none-any.whl
+# 1. Clone and install. Use a checkout, not the wheel: the bundled demo
+#    corpus lives in examples/sample_data and is not packaged in the wheel.
+git clone https://github.com/Mine-FNL/firm-bot && cd firm-bot
+pip install -e .
 
 # 2. Start Ollama and pull the default models
 ollama serve &
 ollama pull qwen2.5-coder:14b     # answer model  (~9 GB, the default)
 ollama pull qwen2.5-coder:7b      # citation guard (~4.7 GB)
 
-# 3. Bootstrap the bundled demo firm (2 sample contracts, already ingested)
+# 3. Bootstrap the bundled demo firm (2 sample contracts, ingested)
 firm-bot demo init
 
 # 4. Ask something
@@ -62,22 +64,21 @@ firm-bot firm config demo --set-llm-model qwen2.5-coder:1.5b-instruct
 Auto-pull on `firm-bot serve` covers the **root** model only, so pull a
 per-firm override yourself.
 
-From source:
+### From the release wheel
+
+firm-bot is not on PyPI yet; the GitHub release wheel is the packaged install
+path. The wheel contains only `firm_bot/` and `eval/`, so `firm-bot demo init`
+is unavailable there — create your own firm instead:
 
 ```bash
-git clone https://github.com/Mine-FNL/firm-bot && cd firm-bot
-pip install -e ".[dev]"
-make demo && make dev          # bootstrap the demo firm, serve on :7860
-```
+pip install https://github.com/Mine-FNL/firm-bot/releases/download/v0.1.1/firm_bot-0.1.0-py3-none-any.whl
 
-Use your own documents instead of the samples:
-
-```bash
 firm-bot firm create --slug myfirm --name "My Firm LLP"
 mkdir -p ./data/firms/myfirm/source
 cp my-contract.pdf ./data/firms/myfirm/source/
 firm-bot ingest myfirm
 firm-bot query myfirm "What's the cap on liability?"
+firm-bot serve --port 7860
 ```
 
 ### Docker Compose — starts, but does not answer

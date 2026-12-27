@@ -10,93 +10,183 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Everything runs on the self-hosted macOS ARM64 runner registered for this
+# repo (runner name: agent3-mbp-firmbot-ci). We deliberately do NOT use
+# actions/setup-python: on this runner the toolcache under /Users/runner is
+# read-only, so setup-python cannot install an interpreter. Instead we probe
+# the runner for the local python3.11-3.14 interpreters and matrix over
+# whatever is actually there.
+#
+# Each job builds its own venv from the probed interpreter, so no job depends
+# on a writable system site-packages or on a pre-provisioned toolcache.
+
 jobs:
+  probe:
+    name: probe local pythons
+    runs-on: [self-hosted, macOS, ARM64, firmbot-ci]
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.probe.outputs.matrix }}
+      default_python: ${{ steps.probe.outputs.default_python }}
+    steps:
+      - id: probe
+        name: Find python3.11 - python3.14 on this runner
+        run: |
+          set -euo pipefail
+          entries=""
+          default=""
+          for v in 3.11 3.12 3.13 3.14; do
+            p=""
+            if command -v "python$v" >/dev/null 2>&1; then
+              p="$(command -v "python$v")"
+            else
+              for d in /opt/homebrew/bin /usr/local/bin "$HOME/.local/bin" \
+                       "/Library/Frameworks/Python.framework/Versions/$v/bin"; do
+                if [ -x "$d/python$v" ]; then
+                  p="$d/python$v"
+                  break
+                fi
+              done
+            fi
+            if [ -n "$p" ]; then
+              echo "found python$v -> $p"
+              entries="${entries}{\"version\":\"$v\",\"python\":\"$p\"},"
+              if [ -z "$default" ] || [ "$v" = "3.12" ]; then
+                default="$p"
+              fi
+            else
+              echo "python$v not present on this runner (skipping)"
+            fi
+          done
+          entries="${entries%,}"
+          if [ -z "$entries" ]; then
+            echo "::error::no python3.11-3.14 interpreter found on this runner"
+            exit 1
+          fi
+          echo "matrix={\"include\":[$entries]}" >> "$GITHUB_OUTPUT"
+          echo "default_python=$default" >> "$GITHUB_OUTPUT"
+          echo "matrix -> {\"include\":[$entries]}"
+
   lint:
-    name: lint (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
+    name: lint
+    needs: probe
+    runs-on: [self-hosted, macOS, ARM64, firmbot-ci]
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install ruff
-        run: pip install "ruff>=0.6"
+      - name: Create venv
+        run: |
+          set -euo pipefail
+          "${{ needs.probe.outputs.default_python }}" -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+      - name: Install ruff (pinned range from pyproject)
+        run: .venv/bin/python -m pip install "ruff>=0.6,<0.17"
       - name: ruff check
-        run: ruff check firm_bot eval tests
+        run: .venv/bin/ruff check firm_bot eval tests
       - name: ruff format check
-        run: ruff format --check firm_bot eval tests
+        run: .venv/bin/ruff format --check firm_bot eval tests
 
   typecheck:
-    name: mypy (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
+    name: mypy strict
+    needs: probe
+    runs-on: [self-hosted, macOS, ARM64, firmbot-ci]
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install
+      - name: Configure pip cache
         run: |
-          pip install -e ".[dev]"
-          # Some type stubs are not on PyPI for our deps; tell mypy to skip them.
+          set -euo pipefail
+          mkdir -p "$HOME/.cache/pip"
+          echo "PIP_CACHE_DIR=$HOME/.cache/pip" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('pyproject.toml') }}
+          restore-keys: ${{ runner.os }}-pip-
+      - name: Create venv + install
+        run: |
+          set -euo pipefail
+          "${{ needs.probe.outputs.default_python }}" -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -e ".[dev]"
       - name: mypy
-        run: mypy firm_bot eval
+        run: .venv/bin/mypy firm_bot eval
 
   test:
-    name: test (${{ matrix.os }}, py${{ matrix.python-version }})
-    runs-on: ${{ matrix.os }}
+    name: test (py${{ matrix.version }})
+    needs: probe
+    runs-on: [self-hosted, macOS, ARM64, firmbot-ci]
+    timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-        python-version: ["3.11", "3.12", "3.13"]
+      matrix: ${{ fromJSON(needs.probe.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Configure pip cache
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.cache/pip"
+          echo "PIP_CACHE_DIR=$HOME/.cache/pip" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
         with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install OCR deps (macOS only)
-        if: matrix.os == 'macos-latest'
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ matrix.version }}-${{ hashFiles('pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-${{ matrix.version }}-
+            ${{ runner.os }}-pip-
+      - name: Ensure OCR deps (best effort)
         run: |
-          brew install tesseract poppler
-      - name: Install OCR deps (Ubuntu only)
-        if: matrix.os == 'ubuntu-latest'
+          set -euo pipefail
+          missing=""
+          command -v tesseract >/dev/null 2>&1 || missing="$missing tesseract"
+          command -v pdftoppm >/dev/null 2>&1 || missing="$missing poppler"
+          if [ -z "$missing" ]; then
+            echo "OCR deps already present"
+            exit 0
+          fi
+          echo "missing:$missing"
+          if ! command -v brew >/dev/null 2>&1; then
+            echo "::warning::brew unavailable; tests/test_pdf_pipeline.py will skip"
+            exit 0
+          fi
+          if brew install tesseract poppler; then
+            echo "OCR deps installed"
+          else
+            echo "::warning::brew install failed; tests/test_pdf_pipeline.py will skip"
+          fi
+      - name: Create venv + install
         run: |
-          sudo apt-get update
-          sudo apt-get install -y tesseract-ocr poppler-utils
-      - name: Install
-        run: pip install -e ".[dev]"
+          set -euo pipefail
+          "${{ matrix.python }}" -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -e ".[dev]"
       - name: pytest
-        run: pytest tests --cov=firm_bot --cov-report=xml --cov-report=term
+        run: .venv/bin/python -m pytest tests --cov=firm_bot --cov-report=term --cov-report=xml
       - name: Upload coverage
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
-        uses: codecov/codecov-action@v4
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          file: coverage.xml
-          flags: unittests
-          fail_ci_if_error: false
+          name: coverage-py${{ matrix.version }}
+          path: coverage.xml
+          if-no-files-found: ignore
 
   build:
     name: build sdist+wheel
-    runs-on: ubuntu-latest
+    needs: probe
+    runs-on: [self-hosted, macOS, ARM64, firmbot-ci]
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install build
-        run: pip install build
+      - name: Create venv + install build tools
+        run: |
+          set -euo pipefail
+          "${{ needs.probe.outputs.default_python }}" -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install build twine
       - name: Build
-        run: python -m build --sdist --wheel
+        run: .venv/bin/python -m build --sdist --wheel
       - name: Check metadata
-        run: pip install twine && twine check dist/*
+        run: .venv/bin/twine check dist/*
       - uses: actions/upload-artifact@v4
         with:
           name: dist

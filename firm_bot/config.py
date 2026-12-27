@@ -86,19 +86,24 @@ class RootConfig:
         default_factory=lambda: ["Authorization", "Content-Type", "X-Requested-With"]
     )
     cors_max_age: int = 600
-    # ---- API key auth (default-on) ----
-    # As of v0.2 the API key gate is **enabled by default**. If
-    # ``require_api_key`` is True and ``api_keys`` is empty at startup,
+    # ---- API key auth (opt-in) ----
+    # The gate is **off by default**: firm-bot is built to run on a closed
+    # network or behind an authenticating reverse proxy. Turn it on with
+    # ``require_api_key: true`` in ``<data_dir>/config.yaml`` or
+    # ``FIRM_BOT_REQUIRE_API_KEY=1``.
+    #
+    # When it is on and ``api_keys`` is empty at startup,
     # :meth:`ensure_api_key` generates a fresh 256-bit URL-safe token,
-    # prints it once with a ``GENERATED_API_KEY`` marker, and persists
-    # it to ``<data_dir>/config.yaml`` so subsequent boots don't
-    # rotate. Set ``FIRM_BOT_REQUIRE_API_KEY=0`` to disable entirely.
+    # logs it once with a ``GENERATED_API_KEY`` marker, and persists it to
+    # ``<data_dir>/config.yaml`` so subsequent boots don't rotate. The
+    # HTTP middleware re-reads this config on every request, so the
+    # generated key is enforced immediately — no restart needed.
     #
     # For multi-worker deployments (``uvicorn --workers N``) auto-gen
     # is unsafe — every worker would race to generate and persist a
     # different key, breaking the others. Set ``FIRM_BOT_API_KEYS=<k>``
     # in that case. UI / health / metrics are always exempt.
-    require_api_key: bool = True
+    require_api_key: bool = False
     api_keys: list[str] = field(default_factory=list)
     # ---- audit log ----
     # Retention window for the per-firm query audit log. Records older

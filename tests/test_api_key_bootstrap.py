@@ -1,7 +1,7 @@
-"""Tests for the default-on API key bootstrap (:meth:`RootConfig.ensure_api_key`).
+"""Tests for the opt-in API key bootstrap (:meth:`RootConfig.ensure_api_key`).
 
 Behaviour pinned here:
-  - default require_api_key=True (v0.2 flip from prior opt-in)
+  - default require_api_key=False (opt-in; enable via config or env)
   - ensure_api_key is a no-op when require_api_key is False
   - ensure_api_key is a no-op when api_keys already has entries
   - ensure_api_key auto-generates a 256-bit URL-safe token when empty
@@ -23,10 +23,10 @@ import yaml
 from firm_bot.config import RootConfig
 
 
-def test_default_require_api_key_is_true() -> None:
-    """As of v0.2 the API key gate is enabled by default."""
+def test_default_require_api_key_is_false() -> None:
+    """The API key gate is opt-in — off until the operator turns it on."""
     cfg = RootConfig()
-    assert cfg.require_api_key is True
+    assert cfg.require_api_key is False
 
 
 def test_ensure_api_key_noop_when_disabled(tmp_path: Path) -> None:

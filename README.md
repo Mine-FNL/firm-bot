@@ -81,15 +81,25 @@ firm-bot query myfirm "What's the cap on liability?"
 firm-bot serve --port 7860
 ```
 
-### Docker Compose — starts, but does not answer
+### Docker Compose
 
-`docker compose up -d` builds and starts both containers, and the UI,
-`/healthz` and `/v1/firms` all respond. **The firm-bot container cannot reach
-the Ollama service**, because the HTTP app does not read
-`FIRM_BOT_OLLAMA_HOST` and falls back to `http://127.0.0.1:11434` inside its
-own container. Queries fail until that env var is honoured — see
-[Configuration](#configuration-what-actually-applies). Run Ollama and
-`firm-bot serve` on the host for a working stack today.
+```bash
+git clone https://github.com/Mine-FNL/firm-bot && cd firm-bot
+docker compose up -d    # firm-bot + Ollama; auto-pulls qwen2.5-coder:1.5b-instruct
+# open http://localhost:7860
+```
+
+The app reads `FIRM_BOT_OLLAMA_HOST` from the compose environment, so the
+container reaches the `ollama` service, and it auto-pulls
+`qwen2.5-coder:1.5b-instruct` (~1 GB) on first boot. For the larger answer
+model: `FIRM_BOT_LLM_MODEL=qwen2.5-coder:14b docker compose up -d`.
+
+`./data` is bind-mounted, so a firm seeded on the host is served in the
+container:
+
+```bash
+pip install -e . && firm-bot demo init   # writes ./data/firms/demo
+```
 
 <p align="center">
   <img src="docs/assets/marketing/hero.png" alt="firm-bot — local-first RAG for professional services" width="800">
@@ -253,58 +263,92 @@ wall-clock from request entry to response.
 Streaming skips the post-hoc citation guard (it would double latency). Use the
 non-streaming `/query` endpoint when you need the audit trail.
 
-## Configuration: what actually applies
+## Configuration
 
-This is the part most READMEs gloss over, so here is the honest map.
+Root config lives in `<data_dir>/config.yaml`. The HTTP server layers
+`FIRM_BOT_*` environment variables on top of it (env wins), so the same file
+and the same variables drive `firm-bot serve`.
 
-**Per-firm config works everywhere.** `firm-bot firm config` writes
-`<data_dir>/firms/<slug>/config.yaml`, and both the CLI and the HTTP server read
-it per request — `llm_model`, `system_prompt` and `redact_categories` all take
-effect.
-
-**The CLI reads root config.** `firm-bot ingest`, `query`, `eval`, `migrate`
-and `watch` load `<data_dir>/config.yaml`.
-
-**The HTTP server does not.** `firm_bot/api/app.py` builds its `RootConfig`
-from dataclass defaults, so root-level `data/config.yaml` keys and `FIRM_BOT_*`
-env vars are ignored by `firm-bot serve` / `uvicorn firm_bot.api:app` today.
-Only these env vars reach the running server:
+Per-firm config (`firm-bot firm config`) lives in
+`<data_dir>/firms/<slug>/config.yaml` and takes precedence for that firm —
+`llm_model`, `system_prompt`, `redact_categories`.
 
 | Env var | Effect |
 |---|---|
 | `FIRM_BOT_DATA_DIR` | data directory (default `./data`) |
-| `FIRM_BOT_AUTO_PULL_MODEL` | `0` disables the first-boot Ollama model pull |
+| `FIRM_BOT_OLLAMA_HOST` | Ollama base URL (default `http://127.0.0.1:11434`) |
+| `FIRM_BOT_LLM_MODEL` / `FIRM_BOT_LLM_JUDGE_MODEL` | answer model / guard model |
+| `FIRM_BOT_EMBEDDING_MODEL` | embedding model id |
+| `FIRM_BOT_CHUNK_SIZE` / `FIRM_BOT_CHUNK_OVERLAP` | chunker geometry |
+| `FIRM_BOT_HYBRID_BM25_WEIGHT` / `FIRM_BOT_HYBRID_DENSE_WEIGHT` | RRF weights |
+| `FIRM_BOT_RETRIEVE_K` / `FIRM_BOT_ANSWER_K` | candidate / answer pool sizes |
+| `FIRM_BOT_RATE_LIMIT_RPS` / `FIRM_BOT_RATE_LIMIT_BURST` | per-IP token bucket |
+| `FIRM_BOT_MAX_UPLOAD_BYTES` | upload size cap |
+| `FIRM_BOT_CORS_ALLOW_ORIGINS` / `_METHODS` / `_HEADERS` / `_MAX_AGE` | CORS allow-lists |
+| `FIRM_BOT_REQUIRE_API_KEY` / `FIRM_BOT_API_KEYS` | API-key gate (opt-in) |
+| `FIRM_BOT_AUDIT_RETENTION_DAYS` / `FIRM_BOT_AUDIT_LOG_FILENAME` | audit log |
+| `FIRM_BOT_AUTO_PULL_MODEL` | `0` disables the first-boot model pull |
 | `FIRM_BOT_INJECTION_FILTER` | `0` disables the prompt-injection pre-pass |
 | `FIRM_BOT_OCR_PAGES` | OCR page cap per file (default 25) |
 
-Consequences worth knowing before you deploy:
+`reranker_model` and `embedding_backend` are `config.yaml`-only — there is no
+env override for them.
 
-- `FIRM_BOT_OLLAMA_HOST` is ignored — the server always talks to
-  `http://127.0.0.1:11434`.
-- `FIRM_BOT_LLM_MODEL` is ignored — the server always uses
-  `qwen2.5-coder:14b` unless a firm overrides it.
-- `reranker_model`, `embedding_backend: fastembed`, `hybrid_bm25_weight`,
-  `hybrid_dense_weight`, `answer_k`, `chunk_size`, `rate_limit_*`,
-  `cors_allow_origins` and `audit_retention_days` are ignored by the server.
-- The defaults that *do* apply: rate limit 10 RPS / 20 burst per IP, CORS
-  fail-closed (no CORS headers emitted), 200 MB upload cap, 90-day audit
-  retention.
+Three things worth knowing:
+
+- Settings the middleware captures at startup — rate limit, body cap, CORS —
+  need a restart to change. The API-key gate is resolved on every request, so
+  toggling it (or a key generated at boot) takes effect immediately.
+- The CLI (`ingest`, `query`, `eval`, `migrate`, `watch`) reads
+  `data/config.yaml` and `FIRM_BOT_DATA_DIR`, but does not apply the other
+  `FIRM_BOT_*` overrides — set those for the server, or put them in the file.
+- The CLI rewrites `data/config.yaml` on every invocation, filling in defaults
+  and dropping keys it does not know.
+- Defaults: rate limit 10 RPS / 20 burst per IP, CORS fail-closed (no CORS
+  headers emitted), 200 MB upload cap, 90-day audit retention, answer model
+  `qwen2.5-coder:14b`, guard `qwen2.5-coder:7b`.
 
 ## Security
 
-**There is no enforced authentication on the HTTP server today.** The
-API-key middleware (`firm_bot/security/api_key.py`) exists and is unit-tested,
-but it is never wired into the served app: middleware is registered at import
-time from a default `RootConfig` whose `api_keys` list is empty, so the
-`require_api_key and api_keys` gate never passes. Setting `require_api_key` /
-`api_keys` in `data/config.yaml` or `FIRM_BOT_API_KEYS` in the environment has
-no effect on `firm-bot serve`.
+Authentication is **opt-in and off by default** — firm-bot is built to run on a
+closed network or behind an authenticating reverse proxy. Turn the shared-secret
+gate on in `data/config.yaml`:
 
-Treat v0.1 as a **closed deployment**: bind to `127.0.0.1`, or put it behind an
-authenticating reverse proxy (`oauth2-proxy` and friends) before it leaves the
-firm's network. See [SECURITY.md](SECURITY.md) for the STRIDE threat model.
+```yaml
+require_api_key: true
+api_keys:
+  - "your-long-random-string"
+```
 
-Shipped controls that do apply:
+or with environment variables:
+
+```
+FIRM_BOT_REQUIRE_API_KEY=1
+FIRM_BOT_API_KEYS=key-one,key-two
+```
+
+Clients then send one of:
+
+```
+Authorization: Bearer <key>
+X-API-Key: <key>
+```
+
+`/healthz`, `/metrics` and the HTML UI (`/`) stay exempt so load balancers and
+Prometheus can still scrape. Missing key → 401, wrong key → 403.
+
+If you enable the gate without configuring keys, firm-bot generates a 256-bit
+key on first boot, logs it once behind a `GENERATED_API_KEY` banner, and
+persists it to `data/config.yaml`. The gate reads config on every request, so
+that key is enforced immediately — no restart needed. For multi-worker
+deployments (`uvicorn --workers N`) set `FIRM_BOT_API_KEYS` explicitly:
+auto-generation would race between workers.
+
+This is a single shared secret, not per-user identity — no rotation, expiry or
+scopes. For login, sessions or OIDC, put `oauth2-proxy` (or similar) in front.
+See [SECURITY.md](SECURITY.md) for the STRIDE threat model.
+
+Controls that always apply:
 
 - **Rate limiting** — per-IP token bucket, 10 RPS sustained / 20 burst, TTL
   eviction, thread-safe (`firm_bot/security/rate_limit.py`).
@@ -465,7 +509,7 @@ firm_bot/
 eval/                benchmarks + faithfulness harness (run as modules)
 examples/            bundled sample contracts for `firm-bot demo init`
 tests/               pytest suite
-Dockerfile           image for self-hosting (see the compose caveat above)
+Dockerfile           image for self-hosting
 ```
 
 ## Development
@@ -551,8 +595,10 @@ replace the `answer_with_ollama` / `verify_citations` HTTP calls in
 `firm_bot/answer/guard.py`.
 
 **Is it safe to expose to the internet?**
-No — not as shipped. There is no enforced auth on the HTTP server (see
-[Security](#security)). Put it behind an authenticating reverse proxy.
+Not by default — the API-key gate is off unless you turn it on, and even then
+it is a single shared secret with no per-user identity. Enable it, and put an
+authenticating reverse proxy in front for anything beyond a trusted network
+(see [Security](#security)).
 
 **Does the guard ever block legitimate answers?**
 Yes — the guard is a 7B model and it over-flags. Treat its output as advisory;
@@ -565,20 +611,21 @@ a human should still read the cited source.
 - Local-first: Ollama + local embeddings, no cloud calls
 - Structure-aware chunker (Article / Section / Exhibit / recitals)
 - Hybrid retrieval: BM25 + dense + RRF
-- Cross-encoder reranker (opt-in; not wired into the served app's config)
+- Cross-encoder reranker (opt-in via `reranker_model` in `data/config.yaml`)
 - PII redaction at ingest (7 categories)
 - Incremental indexing (SHA-256 file manifest)
 - SSE streaming on `/query/stream`, bulk queries on `/query/bulk`
 - Per-firm query audit log with hashed question/answer
-- `fastembed` backend (opt-in; see the config caveat)
+- `fastembed` backend (opt-in via `embedding_backend` in `data/config.yaml`)
 - RAGAS-style metrics, end-to-end and concurrent-load benchmarks
 - Prometheus `/metrics` + structured JSON logs with request-id propagation
 - Rate limiting, body-size cap, fail-closed CORS, log redaction
+- Opt-in shared-secret API-key gate
 - MkDocs site, pre-commit hooks (ruff + mypy), Makefile
 
-**Not yet:** enforced authentication, PyPI publishing, root-level config
-applied to the HTTP server, fine-tuning (RAG only — a LoRA path is on the
-roadmap for voice/style customisation, not the default).
+**Not yet:** PyPI publishing, per-user authentication (only a shared-secret
+gate), fine-tuning (RAG only — a LoRA path is on the roadmap for voice/style
+customisation, not the default).
 
 ## Marketing kit
 

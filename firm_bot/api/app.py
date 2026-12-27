@@ -42,12 +42,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     a separate `ollama pull X` step. The pull is best-effort: query
     path surfaces the real error if the model is still missing.
 
-    API key bootstrap (v0.2 default-on): when ``require_api_key`` is
-    True and ``api_keys`` is empty, generate a fresh key, log it
-    once with a ``GENERATED_API_KEY`` banner, and persist to
-    ``<data_dir>/config.yaml``. The middleware is wired by
-    ``_register_middleware`` (import-time) and reads the resulting
-    ``api_keys`` list at request time.
+    API key bootstrap (opt-in): when ``require_api_key`` is True and
+    ``api_keys`` is empty, generate a fresh key, log it once with a
+    ``GENERATED_API_KEY`` banner, and persist to ``<data_dir>/config.yaml``.
+    The API-key middleware re-reads the config on every request, so the
+    generated key is enforced immediately — no restart required.
     """
     root = _get_root()
     if (
@@ -75,11 +74,14 @@ app = FastAPI(
 
 
 def _get_root() -> RootConfig:
-    """Resolve the RootConfig (env-override friendly)."""
-    import os
+    """Resolve the RootConfig from ``<data_dir>/config.yaml`` + ``FIRM_BOT_*``.
 
-    data_dir = os.environ.get("FIRM_BOT_DATA_DIR", "./data")
-    return RootConfig(data_dir=data_dir)
+    ``from_env`` is called per request rather than cached: the file is a
+    few dozen lines, and re-reading it keeps env overrides and config
+    edits honest for long-running processes and for tests that
+    monkeypatch the environment between requests.
+    """
+    return RootConfig.from_env()
 
 
 def _register_middleware() -> None:
@@ -128,19 +130,23 @@ def _register_middleware() -> None:
             cors_allow_headers=root.cors_allow_headers,
             cors_max_age=root.cors_max_age,
         )
-        # API key auth — opt-in. Only wired when require_api_key is
-        # true AND at least one key is configured. Health / metrics /
-        # UI are exempt regardless.
+
+        # API key auth — opt-in. Always registered, but the gate is
+        # resolved per request from the live config, so switching it on
+        # (or a key bootstrapped at startup) takes effect without a
+        # restart. Health / metrics / UI stay exempt regardless.
+        def _auth_state() -> tuple[bool, list[str]]:
+            live = _get_root()
+            return bool(live.require_api_key and live.api_keys), list(live.api_keys)
+
+        app.add_middleware(
+            cast(Any, APIKeyAuthMiddleware),
+            valid_keys=[],
+            enabled=False,
+            key_provider=_auth_state,
+        )
         if root.require_api_key and root.api_keys:
-            app.add_middleware(
-                cast(Any, APIKeyAuthMiddleware),
-                valid_keys=root.api_keys,
-                enabled=True,
-            )
-            log.info(
-                "api key auth enabled (configured=%d keys)",
-                len(root.api_keys),
-            )
+            log.info("api key auth enabled (configured=%d keys)", len(root.api_keys))
     except Exception as e:  # pragma: no cover - defensive
         log.warning("security middleware not wired: %s", e)
 

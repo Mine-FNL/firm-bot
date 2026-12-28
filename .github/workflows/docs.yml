@@ -23,10 +23,27 @@ jobs:
           pip install mkdocs
       - name: Build
         run: mkdocs build --strict
+      # The site root is the mkdocs build, but the same Pages site also serves
+      # the PEP 503 simple index kept on the gh-pages branch
+      # (pip install --extra-index-url https://mine-fnl.github.io/firm-bot/simple/ firm-bot).
+      # A Pages deployment replaces the whole site, so the index has to travel
+      # inside the artifact or that documented install path 404s.
+      - name: Carry the PEP 503 index from gh-pages into the artifact
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin gh-pages
+          git archive FETCH_HEAD simple | tar -x -C site
+          test -f site/simple/firm-bot/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
+  # Two repo settings this job depends on (neither is expressible here):
+  #   * Environments > github-pages: main must be an allowed deployment branch.
+  #     The custom branch policy allowed gh-pages only, which rejected every
+  #     deploy from main before a single step ran.
+  #   * Settings > Pages: Source must be "GitHub Actions" (build_type=workflow).
+  #     actions/deploy-pages cannot publish a legacy branch-sourced site.
   deploy:
     name: Deploy to GitHub Pages
     if: github.ref == 'refs/heads/main'

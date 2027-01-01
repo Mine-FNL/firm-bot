@@ -1,4 +1,6 @@
 # firm-bot
+[![CI](https://github.com/Mine-FNL/firm-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/Mine-FNL/firm-bot/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Mine-FNL/firm-bot)](https://github.com/Mine-FNL/firm-bot/releases/latest)
 
 **Citation-required RAG for firms that can't send documents to the cloud.**
 

@@ -59,6 +59,14 @@ def _msg_to_document(path: Path, msg: Message) -> Document:
                 get_content = getattr(body, "get_content", None)
                 if get_content is not None:
                     body_text = str(get_content() or "")
+                    get_content_type = getattr(body, "get_content_type", None)
+                    if (
+                        get_content_type is not None
+                        and str(get_content_type() or "") == "text/html"
+                    ):
+                        # get_body() can hand back the HTML part; strip it the same
+                        # way the _walk_parts fallback already does.
+                        body_text = _strip_html(body_text)
         except (LookupError, ValueError, AttributeError):
             body_text = _walk_parts(msg)
     if not body_text:
@@ -88,32 +96,58 @@ def _msg_to_document(path: Path, msg: Message) -> Document:
     )
 
 
+def _payload_text(part: Message) -> str:
+    """Decode a compat32 part's raw payload.
+
+    mailbox.mbox yields email.message.Message objects, which predate the
+    EmailMessage API and expose neither get_content nor get_body; without this
+    fallback their bodies were dropped.
+    """
+
+    try:
+        payload = part.get_payload(decode=True)
+    except Exception:
+        return ""
+    if payload is None:
+        return ""
+    if isinstance(payload, bytes):
+        charset = part.get_content_charset() or "utf-8"
+        try:
+            return payload.decode(charset, errors="replace")
+        except LookupError:
+            return payload.decode("utf-8", errors="replace")
+    return str(payload)
+
+
+def _part_text(part: Message) -> str | None:
+    """Text of one part, or None when the part exposes no readable content."""
+
+    get_content = getattr(part, "get_content", None)
+    if get_content is not None:
+        try:
+            return str(get_content() or "")
+        except Exception:
+            return None
+    return _payload_text(part)
+
+
 def _walk_parts(msg: Message) -> str:
     """Extract text from a multipart message; prefer plain over html."""
     if msg.is_multipart():
         for part in msg.walk():
             if part.get_content_type() == "text/plain":
-                get_content = getattr(part, "get_content", None)
-                if get_content is not None:
-                    try:
-                        return str(get_content() or "")
-                    except Exception:
-                        continue
+                text = _part_text(part)
+                if text is None:
+                    continue
+                return text
         for part in msg.walk():
             if part.get_content_type() == "text/html":
-                get_content = getattr(part, "get_content", None)
-                if get_content is not None:
-                    try:
-                        return _strip_html(str(get_content() or ""))
-                    except Exception:
-                        continue
-    get_content = getattr(msg, "get_content", None)
-    if get_content is not None:
-        try:
-            return str(get_content() or "")
-        except Exception:
-            return ""
-    return ""
+                text = _part_text(part)
+                if text is None:
+                    continue
+                return _strip_html(text)
+    text = _part_text(msg)
+    return "" if text is None else text
 
 
 def _strip_html(html: str) -> str:

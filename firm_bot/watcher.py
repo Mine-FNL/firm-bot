@@ -44,16 +44,26 @@ class _ReingestHandler(FileSystemEventHandler):
         if event.is_directory:
             return
         src = Path(str(event.src_path))
-        # ignore artefacts we ourselves write
-        if any(part.startswith(".") for part in src.parts):
+        # ignore artefacts we ourselves write — but only look below the watched
+        # source dir, so a dot-prefixed ancestor (e.g. ~/.local/share) does not
+        # silence every event.
+        try:
+            watched = src.relative_to(self.store.source_dir)
+        except ValueError:
+            watched = src
+        if any(part.startswith(".") for part in watched.parts):
             return
-        self._last_evt = time.time()
+        now = time.time()
+        self._last_evt = now
         log.info("change detected: %s %s", event.event_type, src)
-        # debounce — only run ingest after no events for N seconds
-        if self._timer is not None:
-            self._timer = time.time() + self.debounce_s
+        # debounce — only run ingest after no events for N seconds. Once the
+        # window has expired the next event opens a new one and re-ingests;
+        # previously the timer was never cleared, so ingest ran at most once
+        # per handler lifetime.
+        if self._timer is not None and now < self._timer:
+            self._timer = now + self.debounce_s
             return
-        self._timer = time.time() + self.debounce_s
+        self._timer = now + self.debounce_s
         # simple loop would need a thread; we use a polling approach
         # via the observer's built-in scheduling. Easiest is to
         # re-ingest immediately for v0.1 (debounce is best-effort).

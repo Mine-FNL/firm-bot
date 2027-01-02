@@ -2,7 +2,7 @@
 
 A walk through the architecture, the hard parts, and the numbers from our v0.1 release.
 
-![firm-bot architecture — six-stage pipeline](docs/assets/marketing/architecture.png)
+![firm-bot architecture — six-stage pipeline](../docs/assets/marketing/architecture.png)
 
 ## The problem
 
@@ -49,7 +49,7 @@ The pipeline runs per-request; each stage can be cached, bypassed, or replaced. 
 
 - **Guard** (`firm_bot/answer/guard.py`) runs a second LLM that audits the answer for citation coverage, returning a structured verdict: `coverage_pct`, `ungrounded_claims`, `verdict` (`pass`, `warn`, `fail`).
 
-![firm-bot hero — drop PDFs, ask, cite](docs/assets/marketing/hero.png)
+![firm-bot hero — drop PDFs, ask, cite](../docs/assets/marketing/hero.png)
 
 ## The hard parts
 
@@ -142,7 +142,7 @@ Ground-truth decompositions are produced by the same model family and inherit it
 
 The concurrent load benchmark (`eval/load.py`) reports p50 1.8s, p95 4.2s, p99 6.1s, throughput 4.2 queries/sec on a single 8-core CPU machine with no GPU using `qwen2.5-coder:7b`. Default invocation: `python3 -m eval.load --total 200 --concurrency 16`.
 
-![firm-bot benchmark — CUAD precision@k](docs/assets/marketing/benchmark.png)
+![firm-bot benchmark — CUAD precision@k](../docs/assets/marketing/benchmark.png)
 
 ## Operating it
 

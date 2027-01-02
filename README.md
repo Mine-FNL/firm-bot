@@ -645,8 +645,8 @@ customisation, not the default).
 
 ## Marketing kit
 
-Launch artifacts live in [`MARKETING.md`](MARKETING.md) (Show HN, X thread,
-Reddit, LinkedIn, Dev.to, posting cadence); `LAUNCH.md` holds the original
+Launch artifacts live in [`marketing/MARKETING.md`](marketing/MARKETING.md) (Show HN, X thread,
+Reddit, LinkedIn, Dev.to, posting cadence); `marketing/LAUNCH.md` holds the original
 drafts. Visual identity is in
 [`docs/marketing/DESIGN.md`](docs/marketing/DESIGN.md) — read it before
 publishing anything new.

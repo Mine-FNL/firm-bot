@@ -3,7 +3,7 @@
 Everything you need to launch firm-bot in public. Pick the channels
 that fit your voice; don't blast all of them at once.
 
-> **Before you publish anything, read [`docs/marketing/DESIGN.md`](docs/marketing/DESIGN.md).**
+> **Before you publish anything, read [`docs/marketing/DESIGN.md`](../docs/marketing/DESIGN.md).**
 > It locks the palette, voice, and story arc every asset below draws
 > from. Mixing old and new visual identity in the same campaign is
 > worse than either alone.

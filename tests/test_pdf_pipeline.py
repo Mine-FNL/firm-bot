@@ -31,17 +31,17 @@ PDFS_DIR = ROOT / "pdfs"
 # The distribution pack — every entry must have BOTH a source
 # markdown at repo root AND a generated PDF in pdfs/.
 SOURCES: list[str] = [
-    "WHITEPAPER.md",
-    "INVESTORS.md",
+    "marketing/WHITEPAPER.md",
+    "marketing/INVESTORS.md",
     "SECURITY.md",
     "CONTRIBUTING.md",
-    "ARTICLE_BLOG.md",
-    "ARTICLE_DEVTO.md",
-    "INDIE_HACKERS.md",
-    "PRODUCT_HUNT.md",
-    "LAUNCH.md",
-    "SHOWCASE.md",
-    "OUTREACH.md",
+    "marketing/ARTICLE_BLOG.md",
+    "marketing/ARTICLE_DEVTO.md",
+    "marketing/INDIE_HACKERS.md",
+    "marketing/PRODUCT_HUNT.md",
+    "marketing/LAUNCH.md",
+    "marketing/SHOWCASE.md",
+    "marketing/OUTREACH.md",
     "README.md",
 ]
 
@@ -99,13 +99,13 @@ def _pdftotext(pdf_path: Path) -> str:
 @pytest.mark.parametrize("src_name", SOURCES)
 def test_pdf_exists(src_name: str) -> None:
     """Each source markdown has a matching PDF in pdfs/."""
-    pdf_path = PDFS_DIR / src_name.replace(".md", ".pdf")
+    pdf_path = PDFS_DIR / Path(src_name).name.replace(".md", ".pdf")
     assert pdf_path.exists(), f"missing PDF for {src_name}: {pdf_path}"
 
 
 @pytest.mark.parametrize("src_name", SOURCES)
 def test_pdf_pages_at_least_one(src_name: str) -> None:
-    pdf_path = PDFS_DIR / src_name.replace(".md", ".pdf")
+    pdf_path = PDFS_DIR / Path(src_name).name.replace(".md", ".pdf")
     pages = _pdfinfo_field(pdf_path, "Pages")
     assert pages.isdigit(), f"non-numeric Pages value: {pages!r}"
     assert int(pages) >= 1
@@ -114,7 +114,7 @@ def test_pdf_pages_at_least_one(src_name: str) -> None:
 @pytest.mark.parametrize("src_name", SOURCES)
 def test_pdf_size_above_threshold(src_name: str) -> None:
     """An empty/blank PDF would be ~2 KB. Real content is >50 KB."""
-    pdf_path = PDFS_DIR / src_name.replace(".md", ".pdf")
+    pdf_path = PDFS_DIR / Path(src_name).name.replace(".md", ".pdf")
     size = pdf_path.stat().st_size
     assert size > 50_000, f"{pdf_path.name} is {size} bytes — too small to be real"
 
@@ -123,7 +123,7 @@ def test_pdf_size_above_threshold(src_name: str) -> None:
 def test_pdf_contains_source_h1(src_name: str) -> None:
     """The PDF must contain the first H1 from the source markdown."""
     md_path = ROOT / src_name
-    pdf_path = PDFS_DIR / src_name.replace(".md", ".pdf")
+    pdf_path = PDFS_DIR / Path(src_name).name.replace(".md", ".pdf")
     expected_h1 = _first_h1(md_path)
     assert expected_h1, f"no H1 in {src_name}"
     text = _pdftotext(pdf_path)
@@ -147,7 +147,7 @@ def test_pdf_no_ligature_breakage(src_name: str) -> None:
     We switched to system fonts + explicit ``font-feature-settings``
     disable — this test ensures we don't regress.
     """
-    pdf_path = PDFS_DIR / src_name.replace(".md", ".pdf")
+    pdf_path = PDFS_DIR / Path(src_name).name.replace(".md", ".pdf")
     text = _pdftotext(pdf_path)
     # Use word boundaries: 'fi rm' should not appear as a standalone
     # token. We allow 'fi rm' inside normal words like 'firmware' but
@@ -177,7 +177,7 @@ def test_pdf_has_letter_size_pages(src_name: str) -> None:
 
     Catches accidental A4 rendering or other sizing regressions.
     """
-    pdf_path = PDFS_DIR / src_name.replace(".md", ".pdf")
+    pdf_path = PDFS_DIR / Path(src_name).name.replace(".md", ".pdf")
     page_size = _pdfinfo_field(pdf_path, "Page size")
     assert "612" in page_size and "792" in page_size, (
         f"{pdf_path.name} expected Letter (612x792 pts), got {page_size!r}"

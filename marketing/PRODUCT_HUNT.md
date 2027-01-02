@@ -142,7 +142,7 @@ mixed correspondence) need a hybrid pass.
 
 **Repository:** <https://github.com/Mine-FNL/firm-bot>
 **Documentation:** <https://mine-fnl.github.io/firm-bot>
-**Whitepaper:** [`WHITEPAPER.md`](https://github.com/Mine-FNL/firm-bot/blob/main/WHITEPAPER.md)
+**Whitepaper:** [`WHITEPAPER.md`](https://github.com/Mine-FNL/firm-bot/blob/main/marketing/WHITEPAPER.md)
 in the repo, 928 lines, versioned with the software.
 
 ---

@@ -91,20 +91,20 @@ bench: bench-compare  ## alias for the default benchmark
 # toolchain — run this only when the source markdown changes.
 pdf:  ## rebuild all distribution PDFs in pdfs/ via pandoc + playwright
 	@mkdir -p pdfs
-	@for src in WHITEPAPER.md INVESTORS.md SECURITY.md CONTRIBUTING.md \
-	           ARTICLE_BLOG.md ARTICLE_DEVTO.md INDIE_HACKERS.md \
-	           PRODUCT_HUNT.md LAUNCH.md SHOWCASE.md OUTREACH.md \
+	@for src in marketing/WHITEPAPER.md marketing/INVESTORS.md SECURITY.md CONTRIBUTING.md \
+	           marketing/ARTICLE_BLOG.md marketing/ARTICLE_DEVTO.md marketing/INDIE_HACKERS.md \
+	           marketing/PRODUCT_HUNT.md marketing/LAUNCH.md marketing/SHOWCASE.md marketing/OUTREACH.md \
 	           README.md; do \
-	  out="pdfs/$${src%.md}.pdf"; \
+	  out="pdfs/$$(basename "$${src%.md}").pdf"; \
 	  echo "  $$src -> $$out"; \
 	  $(PYTHON) scripts/render_pdf.py "$$src" "$$out" || exit 1; \
 	done
 	@echo
 	@echo "PDFs rebuilt. Run 'make test' to verify."
 
-pdf-one:  ## rebuild a single PDF: make pdf-one SRC=WHITEPAPER.md
+pdf-one:  ## rebuild a single PDF: make pdf-one SRC=marketing/WHITEPAPER.md
 	@mkdir -p pdfs
-	@out="pdfs/$${SRC%.md}.pdf"; \
+	@out="pdfs/$$(basename "$${SRC%.md}").pdf"; \
 	  echo "  $(SRC) -> $$out"; \
 	  $(PYTHON) scripts/render_pdf.py "$(SRC)" "$$out"
 

@@ -2,7 +2,7 @@
 
 A post-mortem of the design decisions, the dead ends, and the things that bit us while building firm-bot v0.1.
 
-![firm-bot hero — drop PDFs, ask, cite](docs/assets/marketing/hero.png)
+![firm-bot hero — drop PDFs, ask, cite](../docs/assets/marketing/hero.png)
 
 ## The brief
 
@@ -45,11 +45,11 @@ The cascade has five branches in priority order: Article/Section/Chapter/Schedul
 
 The chunker then splits over-long sections at sentence boundaries with a 200-character overlap, and merges tiny adjacent fragments within a section. Sections are kept distinct — two short articles do not collapse into one chunk just because both happen to be small. We tried the naive merge-across-sections approach early and abandoned it; precision collapsed on contracts where Article I and Article II were both short.
 
-![firm-bot architecture — six-stage pipeline](docs/assets/marketing/architecture.png)
+![firm-bot architecture — six-stage pipeline](../docs/assets/marketing/architecture.png)
 
 On the CUAD subset (10 contracts, 26 questions, mix of MSA / NDA / SOW / license / employment / services / lease / supply / partnership / settlement), the structure-aware chunker produces 0.538 precision@k versus 0.462 for naive sliding-window — a 7.6 percentage point gap on a benchmark of 10 contracts. On a held-out subset of contracts that don't prefix sections with "Section 1, Section 2" — the contracts that use `Article` + Title Case conventions, which is most US commercial agreements in practice — the gap widens to 0.95 vs 0.70.
 
-![CUAD benchmark — precision@k comparison](docs/assets/marketing/benchmark.png)
+![CUAD benchmark — precision@k comparison](../docs/assets/marketing/benchmark.png)
 
 Honest about what this doesn't work for: the Title Case branch is a heuristic tuned for US commercial agreements. It catches `Term`, `Governing Law`, `Permitted Disclosures`. It does not catch narrative documents (witness statements, expert reports), scientific papers (which use their own conventions), or anything without structural headings. We have only validated this on legal texts. The `eval/build_cuad_corpus.py` script lets you swap in your own corpus and rerun the bench, but the cascade will need re-tuning for other domains.
 
@@ -108,7 +108,7 @@ Hardware baseline: 16 GB RAM, 8-core CPU, 50 GB disk. GPU optional. The Ollama r
 
 A handful of specific incidents during implementation that taught us something we wouldn't have predicted.
 
-![Local-first vs cloud-RAG trade-offs](docs/assets/marketing/comparison.png)
+![Local-first vs cloud-RAG trade-offs](../docs/assets/marketing/comparison.png)
 
 **OCR fallback reads upside-down pages.** When `pypdf` returns < 32 alphabetic words for a page, we fall back to Tesseract via `pdf2image`. Some scanned contracts contain pages that are rotated 180° (usually exhibits that were photocopied and stapled askew before being scanned). Tesseract reads them left-to-right regardless of orientation. The fix is orientation detection via Tesseract's OSD mode, which we wired in via `FIRM_BOT_OCR_PAGES` env cap (default 25 OCR pages per file) and an operator warning when the cap is hit. The lesson: the OCR fallback needs its own validation step, not just a heuristic page count.
 
